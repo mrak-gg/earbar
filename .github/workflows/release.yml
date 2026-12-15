@@ -1,0 +1,27 @@
+# Builds the Arch package for a version tag and publishes it as a GitHub release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm git github-cli cargo bluez curl gtk4 gtk4-layer-shell
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        run: |
+          . packaging/PKGBUILD
+          test "v$pkgver" = "$GITHUB_REF_NAME"
+      - name: Build and test
+        run: |
+          useradd -m builder # makepkg refuses to run as root
+          chown -R builder .
+          cd packaging && runuser -u builder -- makepkg
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packaging/*.pkg.tar.zst --repo "$GITHUB_REPOSITORY" --title "earbar $GITHUB_REF_NAME" --notes "Install with \`sudo pacman -U\` and the link to the package below. Setup is in the README."
