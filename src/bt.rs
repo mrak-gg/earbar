@@ -92,32 +92,32 @@ pub fn open(mac: &str, idle: Duration) -> io::Result<File> {
     open_channel(mac, channel, idle)
 }
 
-/// The Fast Pair model id, which the buds send as soon as the stream is open.
-pub fn fast_pair_id(mac: &str) -> Option<u32> {
-    let channel = find_channel(mac, FAST_PAIR).ok()??;
-    let mut s = open_channel(mac, channel, Duration::from_secs(5)).ok()?;
-    let mut buf = Vec::new();
-    let mut chunk = [0; 256];
-    while buf.len() < 4096 {
-        let n = s.read(&mut chunk).ok().filter(|n| *n > 0)?;
-        buf.extend(&chunk[..n]);
-        if let Some(id) = model_id_in(&buf) {
-            return Some(id);
-        }
-    }
-    None
+/// Open the Fast Pair stream, or None if the device doesn't have one.
+pub fn open_fast_pair(mac: &str, idle: Duration) -> io::Result<Option<File>> {
+    find_channel(mac, FAST_PAIR)?.map(|channel| open_channel(mac, channel, idle)).transpose()
 }
 
-/// Messages are `group, code, length u16 (big-endian), data`. Group 3 code 1 is the model id.
-fn model_id_in(mut msgs: &[u8]) -> Option<u32> {
-    while let [group, code, hi, lo, rest @ ..] = msgs {
-        let (data, next) = rest.split_at_checked(u16::from_be_bytes([*hi, *lo]) as usize)?;
-        if let (3, 1, [a, b, c]) = (group, code, data) {
-            return Some(u32::from_be_bytes([0, *a, *b, *c]));
+#[derive(Debug, PartialEq)]
+pub enum FastPair {
+    ModelId(u32),
+    /// The case's battery byte: level, 0x80 = charging, level 0x7F = not known right now.
+    Case(u8),
+}
+
+/// Take every complete message out of `buf`: `group, code, length u16 (big-endian), data`.
+pub fn fast_pair_messages(buf: &mut Vec<u8>) -> Vec<FastPair> {
+    let mut out = Vec::new();
+    while let [group, code, hi, lo, rest @ ..] = &buf[..] {
+        let len = u16::from_be_bytes([*hi, *lo]) as usize;
+        let Some(data) = rest.get(..len) else { break };
+        match (group, code, data) {
+            (3, 1, [a, b, c]) => out.push(FastPair::ModelId(u32::from_be_bytes([0, *a, *b, *c]))),
+            (3, 3, [_left, _right, case]) => out.push(FastPair::Case(*case)),
+            _ => {}
         }
-        msgs = next;
+        buf.drain(..4 + len);
     }
-    None
+    out
 }
 
 fn open_channel(mac: &str, channel: u8, idle: Duration) -> io::Result<File> {
@@ -146,12 +146,18 @@ mod tests {
     }
 
     #[test]
-    fn model_id_is_found_among_other_messages() {
-        let stream = [3, 2, 0, 1, 9, 3, 1, 0, 3, 0xDE, 0xE8, 0xC0, 3, 3, 0, 0];
-        assert_eq!(model_id_in(&stream), Some(0xDEE8C0));
+    fn fast_pair_messages_survive_splits() {
+        // as sent by an Ear (2), with the address blanked
+        let stream = [3, 1, 0, 3, 0xDE, 0xE8, 0xC0, 3, 2, 0, 6, 0, 0, 0, 0, 0, 0, 3, 3, 0, 3, 0x64, 0x32, 0x64];
+        for cut in 0..stream.len() {
+            let mut buf = stream[..cut].to_vec();
+            let mut got = fast_pair_messages(&mut buf);
+            buf.extend(&stream[cut..]);
+            got.extend(fast_pair_messages(&mut buf));
+            assert_eq!(got, [FastPair::ModelId(0xDEE8C0), FastPair::Case(100)]);
+            assert!(buf.is_empty());
+        }
         assert_eq!(crate::models::picture_set(0xDEE8C0), Some("b155_black"));
-        assert_eq!(model_id_in(&stream[..10]), None);
-        assert_eq!(model_id_in(&[3, 1, 0xFF, 0xFF, 1]), None);
     }
 
     #[test]

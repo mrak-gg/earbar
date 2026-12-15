@@ -34,6 +34,8 @@ struct Inner {
     last_line: String,
     /// The low battery warning was shown for this connection.
     warned: bool,
+    /// Fast Pair reports the case, so its absence from a battery message means nothing.
+    case_by_fast_pair: bool,
 }
 
 pub struct Daemon {
@@ -246,6 +248,7 @@ impl Daemon {
             }
             i.session += 1;
             i.warned = false;
+            i.case_by_fast_pair = false;
             i.path = Some(path.into());
             // the alias is the user's own name for it, so only Name says which model it is
             let name = text("Name").unwrap_or_default();
@@ -292,6 +295,7 @@ impl Daemon {
         }
         let mut toast = Some(self.edge.clone()).filter(|_| fresh);
         let mut fails = 0;
+        let mut fast_pair = false;
         while fails < 6 {
             let Ok(sock) = bt::open(mac, BATTERY_POLL) else {
                 thread::sleep(Duration::from_secs(2 + fails * 3));
@@ -311,13 +315,10 @@ impl Daemon {
             }
             let up = Instant::now();
             self.update(session, |s| (s.proto, s.linking) = (true, false));
-            if self.lock().state.pictures.is_empty() {
+            if !fast_pair {
+                fast_pair = true;
                 let (me, mac) = (self.clone(), mac.to_string());
-                thread::spawn(move || {
-                    if let Some(set) = bt::fast_pair_id(&mac).and_then(models::picture_set) {
-                        me.update(session, |s| s.pictures = set.into());
-                    }
-                });
+                thread::spawn(move || me.fast_pair(session, &mac));
             }
             self.listen(session, &sock, &mut toast);
             {
@@ -335,6 +336,47 @@ impl Daemon {
         // no vendor channel: BlueZ's single figure it is
         if self.update(session, |s| s.linking = false) {
             show_toast(&mut toast);
+        }
+    }
+
+    /// The model and colour, and the case, which Ear (2) leaves out of its own battery messages.
+    fn fast_pair(&self, session: u64, mac: &str) {
+        for _ in 0..5 {
+            match bt::open_fast_pair(mac, BATTERY_POLL) {
+                Ok(Some(sock)) => self.listen_fast_pair(session, &sock),
+                Ok(None) => return,
+                Err(_) => {}
+            }
+            thread::sleep(Duration::from_secs(20));
+            if self.lock().session != session {
+                return;
+            }
+        }
+    }
+
+    fn listen_fast_pair(&self, session: u64, mut sock: &File) {
+        let mut buf = Vec::new();
+        let mut chunk = [0; 1024];
+        loop {
+            match sock.read(&mut chunk) {
+                Ok(0) => return,
+                Ok(n) => buf.extend(&chunk[..n]),
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+                Err(_) => return,
+            }
+            for msg in bt::fast_pair_messages(&mut buf) {
+                if let bt::FastPair::Case(v) = msg
+                    && v & 0x7F <= 100
+                {
+                    self.lock().case_by_fast_pair = true;
+                }
+                self.update(session, |s| apply_fast_pair(s, msg));
+            }
+            let i = self.lock();
+            if i.session != session {
+                return;
+            }
+            save_levels(&i.mac, &i.state);
         }
     }
 
@@ -358,8 +400,9 @@ impl Daemon {
             }
             for (cmd, payload) in proto::frames(&mut buf) {
                 let mut levels = None;
+                let keep_case = self.lock().case_by_fast_pair;
                 let alive = self.update(session, |s| {
-                    apply(s, cmd, &payload);
+                    apply(s, cmd, &payload, keep_case);
                     if matches!(cmd, proto::GET_BATTERY | proto::PUSH_BATTERY) {
                         levels = Some(s.clone());
                     }
@@ -473,7 +516,21 @@ fn set_noise(s: &mut State, mode: Noise) {
     }
 }
 
-fn apply(s: &mut State, cmd: u16, payload: &[u8]) {
+fn apply_fast_pair(s: &mut State, msg: bt::FastPair) {
+    match msg {
+        bt::FastPair::ModelId(id) => s.pictures = models::picture_set(id).unwrap_or_default().into(),
+        bt::FastPair::Case(v) => {
+            let level = v & 0x7F;
+            s.case = if level <= 100 {
+                Some(Level { level, charging: v & 0x80 != 0, fresh: true })
+            } else {
+                s.case.map(|l| Level { charging: false, fresh: false, ..l })
+            };
+        }
+    }
+}
+
+fn apply(s: &mut State, cmd: u16, payload: &[u8], keep_case: bool) {
     match cmd {
         proto::GET_BATTERY | proto::PUSH_BATTERY => {
             let mut seen = [None; 4];
@@ -495,7 +552,7 @@ fn apply(s: &mut State, cmd: u16, payload: &[u8]) {
             {
                 if new.is_some() {
                     *old = new;
-                } else if !(slot == 2 && cmd == proto::PUSH_BATTERY) {
+                } else if !(slot == 2 && (keep_case || cmd == proto::PUSH_BATTERY)) {
                     // not reporting now: keep the last level as stale. Pushes don't always
                     // include the case, so those say nothing about it.
                     *old = old.map(|l| Level { charging: false, fresh: false, ..l });
@@ -565,20 +622,31 @@ mod tests {
     #[test]
     fn battery_updates_keep_what_is_missing_as_stale() {
         let mut s = State::default();
-        apply(&mut s, proto::GET_BATTERY, &[3, 2, 80, 3, 70, 4, 0x80 | 50]);
+        apply(&mut s, proto::GET_BATTERY, &[3, 2, 80, 3, 70, 4, 0x80 | 50], false);
         assert_eq!((s.left, s.right), (L(80, true), L(70, true)));
         assert_eq!(s.case, Some(Level { level: 50, charging: true, fresh: true }));
-        apply(&mut s, proto::PUSH_BATTERY, &[1, 2, 79]);
+        apply(&mut s, proto::PUSH_BATTERY, &[1, 2, 79], false);
         assert_eq!((s.left, s.right), (L(79, true), L(70, false)));
         assert!(s.case.unwrap().fresh);
-        apply(&mut s, proto::GET_BATTERY, &[1, 2, 79]);
+        apply(&mut s, proto::GET_BATTERY, &[1, 2, 79], false);
         assert!(!s.case.unwrap().fresh);
+    }
+
+    #[test]
+    fn the_case_can_come_from_fast_pair() {
+        let mut s = State::default();
+        apply_fast_pair(&mut s, bt::FastPair::Case(0x80 | 70));
+        assert_eq!(s.case, Some(Level { level: 70, charging: true, fresh: true }));
+        apply(&mut s, proto::GET_BATTERY, &[2, 2, 80, 3, 70], true);
+        assert!(s.case.unwrap().fresh);
+        apply_fast_pair(&mut s, bt::FastPair::Case(0xFF));
+        assert_eq!(s.case, L(70, false));
     }
 
     #[test]
     fn headphones_have_one_level() {
         let mut s = State::default();
-        apply(&mut s, proto::GET_BATTERY, &[1, 6, 64]);
+        apply(&mut s, proto::GET_BATTERY, &[1, 6, 64], false);
         assert_eq!((s.left, s.single), (None, L(64, true)));
     }
 
@@ -593,7 +661,7 @@ mod tests {
             (proto::PUSH_NOISE, &[1, 99, 0]),
             (0xFFFF, &[1, 2, 80]),
         ] {
-            apply(&mut s, cmd, payload);
+            apply(&mut s, cmd, payload, false);
         }
         assert_eq!(s, State::default());
     }
@@ -601,15 +669,15 @@ mod tests {
     #[test]
     fn strength_is_remembered_through_other_modes() {
         let mut s = State::default();
-        apply(&mut s, proto::PUSH_NOISE, &[1, 3, 0]);
-        apply(&mut s, proto::PUSH_NOISE, &[1, 7, 0]);
+        apply(&mut s, proto::PUSH_NOISE, &[1, 3, 0], false);
+        apply(&mut s, proto::PUSH_NOISE, &[1, 7, 0], false);
         assert_eq!((s.noise, s.strength), (Some(Noise::Transparency), Some(Noise::Low)));
     }
 
     #[test]
     fn places() {
         let mut s = State::default();
-        apply(&mut s, proto::PUSH_STATUS, &[3, 2, 4, 3, 1, 4, 1]);
+        apply(&mut s, proto::PUSH_STATUS, &[3, 2, 4, 3, 1, 4, 1], false);
         assert_eq!((s.left_place, s.right_place), (Some(Place::Ear), Some(Place::Case)));
     }
 
