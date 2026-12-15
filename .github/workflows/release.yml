@@ -11,7 +11,7 @@ jobs:
     container: archlinux:base-devel
     steps:
       - run: pacman -Syu --noconfirm git github-cli cargo bluez curl gtk4 gtk4-layer-shell
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check that the tag matches the version
         run: |
           . packaging/PKGBUILD

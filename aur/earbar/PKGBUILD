@@ -1,0 +1,40 @@
+pkgname=earbar
+pkgver=0.3.2
+pkgrel=1
+pkgdesc='Battery and noise control for Nothing and CMF earbuds in Waybar'
+arch=('x86_64' 'aarch64')
+url='https://github.com/mrak-gg/earbar'
+license=('AGPL-3.0-only')
+depends=('bluez' 'curl' 'gcc-libs' 'glib2' 'glibc' 'gtk4' 'gtk4-layer-shell')
+makedepends=('cargo')
+optdepends=('waybar: the bar module'
+            'ttf-jetbrains-mono-nerd: icons and the intended look')
+options=('!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('3a2ec78efebad72f0997fd7aafdd01cd3dc9e6a827c21e01a0ac0494fe02914b')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target EARBAR_DATA=/usr/share/earbar
+  cargo build --release --frozen
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target EARBAR_DATA=/usr/share/earbar
+  cargo test --release --frozen
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 -t "$pkgdir/usr/bin" target/release/earbar{,-popup}
+  install -Dm644 -t "$pkgdir/usr/share/earbar" data/waybar.css
+  install -Dm644 -t "$pkgdir/usr/share/earbar/icons" data/icons/*.svg
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md
+}

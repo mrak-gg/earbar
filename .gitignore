@@ -2,3 +2,6 @@
 /packaging/src
 /packaging/pkg
 *.pkg.tar.*
+/aur/*/src
+/aur/*/pkg
+/aur/*/*.tar.gz
