@@ -4,6 +4,8 @@ Battery and noise control for Nothing and CMF earbuds and headphones in [Waybar]
 
 <img src="docs/demo.gif" width="340" alt="The popup card: levels for both buds and the case, switching noise control modes, then the settings page with the bar icon choices">
 
+<sub>Shown with the optional device pictures, which are © Nothing Technology Limited. See [Pictures](#pictures).</sub>
+
 - Level of the emptier bud in the bar, hidden while nothing is connected
 - Popup with left, right and case levels, in-ear state and noise control
 - Changes show up at once: the buds push them, and connecting is picked up over D-Bus
@@ -98,7 +100,7 @@ This project was written largely by an AI assistant (Claude), directed and tried
 
 This is an unofficial, non-commercial hobby project. It is not affiliated with, authorised, sponsored or endorsed by Nothing Technology Limited or any of its affiliates.
 
-"Nothing", "CMF", "Ear", the product names, logos, designs and all other trademarks and intellectual property of Nothing belong to Nothing Technology Limited or their respective owners. They are mentioned here only to say which devices this software works with. This repository contains no Nothing software, firmware or product images. The optional picture download fetches product images from a third party, and only when you ask for it.
+"Nothing", "CMF", "Ear", the product names, logos, designs and all other trademarks and intellectual property of Nothing belong to Nothing Technology Limited or their respective owners. They are mentioned here only to say which devices this software works with. Apart from the Ear (2) images visible in the demo recording above, which belong to Nothing and are not covered by our license, this repository contains no Nothing software, firmware or product images. The optional picture download fetches product images from a third party, and only when you ask for it.
 
 The software talks to your own device over Bluetooth. Use it at your own risk: it comes with no warranty, and the authors are not liable for any damage, as set out in sections 15 and 16 of the license.
 
