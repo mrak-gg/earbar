@@ -1,11 +1,11 @@
 # Builds the checkout around it. Kept out of the top directory, where makepkg -c would delete src/
 pkgname=earbar
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Battery and noise control for Nothing and CMF earbuds in Waybar'
 arch=('x86_64' 'aarch64')
 license=('AGPL-3.0-only')
-depends=('bluez' 'gcc-libs' 'glib2' 'glibc' 'gtk4' 'gtk4-layer-shell')
+depends=('bluez' 'curl' 'gcc-libs' 'glib2' 'glibc' 'gtk4' 'gtk4-layer-shell')
 makedepends=('cargo')
 optdepends=('waybar: the bar module'
             'ttf-jetbrains-mono-nerd: icons and the intended look')

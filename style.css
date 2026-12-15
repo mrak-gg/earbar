@@ -91,6 +91,8 @@ window.earbar { background: none; box-shadow: none; }
 .settings .section:first-child { margin-top: 0; }
 .icons .lvl { padding: 8px 2px; }
 .option { padding: 8px 2px; }
+.pictures .lvl { padding: 5px 10px; }
+.note { color: #6a6a6a; font-size: 9px; padding: 0 2px; }
 .earbar switch {
   border-radius: 10px; border: 1px solid #1c1c1c; background: #0d0d0d; padding: 2px; min-width: 34px;
   transition: background-color 180ms ease-out, border-color 180ms ease-out;

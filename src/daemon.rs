@@ -4,7 +4,7 @@
 //! come from Nothing's own channel, which also pushes changes as they happen.
 
 use earbar::proto::{self, Noise};
-use earbar::{Icon, Level, Place, Settings, State, bt};
+use earbar::{Icon, Level, Place, Settings, State, bt, models};
 use gio::glib::{self, Variant, prelude::*};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
@@ -311,6 +311,14 @@ impl Daemon {
             }
             let up = Instant::now();
             self.update(session, |s| (s.proto, s.linking) = (true, false));
+            if self.lock().state.pictures.is_empty() {
+                let (me, mac) = (self.clone(), mac.to_string());
+                thread::spawn(move || {
+                    if let Some(set) = bt::fast_pair_id(&mac).and_then(models::picture_set) {
+                        me.update(session, |s| s.pictures = set.into());
+                    }
+                });
+            }
             self.listen(session, &sock, &mut toast);
             {
                 let mut i = self.lock();

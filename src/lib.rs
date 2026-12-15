@@ -1,4 +1,5 @@
 pub mod bt;
+pub mod models;
 pub mod proto;
 
 use proto::Noise;
@@ -51,6 +52,8 @@ pub struct State {
     pub strength: Option<Noise>,
     pub modes: Vec<Noise>,
     pub firmware: String,
+    /// Which pictures show this model and colour, if known. See models.rs.
+    pub pictures: String,
 }
 
 impl State {

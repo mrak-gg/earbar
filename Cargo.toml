@@ -1,6 +1,6 @@
 [package]
 name = "earbar"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.93"
 description = "Battery and noise control for Nothing and CMF earbuds in Waybar"

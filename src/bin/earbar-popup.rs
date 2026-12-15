@@ -2,12 +2,14 @@
 //! Arguments, also as the "do" action: show|hide|toggle|toast EDGE MILLISECONDS
 
 use earbar::proto::Noise;
-use earbar::{Icon, Level, POPUP_ID, Place, Settings, State, config_dir, ctl, data_dir, state_file};
+use earbar::{Icon, Level, POPUP_ID, Place, Settings, State, config_dir, ctl, data_dir, models, state_file};
 use gtk4::glib::{self, ControlFlow, ExitCode, SourceId};
 use gtk4::prelude::*;
-use gtk4::{self as gtk, Align, Orientation, gdk, gio};
+use gtk4::{self as gtk, Align, Orientation, gdk, gdk_pixbuf, gio};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -65,9 +67,99 @@ fn set_class(w: &impl IsA<gtk::Widget>, class: &str, on: bool) {
     if on { w.add_css_class(class) } else { w.remove_css_class(class) }
 }
 
+// ── pictures ──
+// Nothing's own product images, so they aren't part of earbar: they are fetched from ear (web)
+// when the user asks for them. Pinned to a commit, so the names keep matching models.rs.
+
+const SOURCE: &str =
+    "https://raw.githubusercontent.com/radiance-project/ear-web/108c85457722f10475873f84425964cc0414bd1f/res/assets";
+
+fn pictures_dir(set: &str) -> PathBuf {
+    glib::user_data_dir().join("earbar").join(set)
+}
+
+/// The user's own picture, or the downloaded one.
+fn picture(key: &str, set: &str) -> Option<PathBuf> {
+    let file = format!("{key}.png");
+    let own = config_dir().join(&file);
+    let downloaded = pictures_dir(set).join(&file);
+    if own.exists() {
+        Some(own)
+    } else {
+        Some(downloaded).filter(|p| !set.is_empty() && p.exists())
+    }
+}
+
+/// The picture behind the bar's photo icon. Waybar's CSS names the file, so it has a fixed place.
+fn bar_photo() -> Option<PathBuf> {
+    ["photo.png", "right.png"].map(|f| config_dir().join(f)).into_iter().find(|p| p.exists())
+}
+
+type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+fn download(set: &str) -> Result<(), Failure> {
+    let dir = pictures_dir(set);
+    let part = dir.with_extension("part");
+    let result = fetch(set, &dir, &part);
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(part);
+    }
+    result
+}
+
+fn fetch(set: &str, dir: &Path, part: &Path) -> Result<(), Failure> {
+    std::fs::create_dir_all(part)?;
+    let mut last = PathBuf::new();
+    for (key, name) in models::pictures(set) {
+        let raw = part.join("download");
+        let curl = Command::new("curl")
+            .args(["--fail", "--silent", "--show-error", "--proto", "=https"])
+            .args(["--max-time", "60", "--max-filesize", "5000000", "--output"])
+            .arg(&raw)
+            .arg(format!("{SOURCE}/{set}_{name}.webp"))
+            .output()?;
+        if !curl.status.success() {
+            return Err(String::from_utf8_lossy(&curl.stderr).trim().into());
+        }
+        let file = part.join(format!("{key}.png"));
+        trim(&raw)?.savev(&file, "png", &[])?;
+        std::fs::remove_file(raw)?;
+        if *key != "case" {
+            last = dir.join(format!("{key}.png"));
+        }
+    }
+    if dir.exists() {
+        std::fs::remove_dir_all(dir)?;
+    }
+    std::fs::rename(part, dir)?;
+    std::fs::create_dir_all(config_dir())?;
+    std::fs::copy(last, config_dir().join("photo.png"))?;
+    Ok(())
+}
+
+/// Cut off the transparent border and shrink to what the card needs on a 3x screen.
+fn trim(file: &Path) -> Result<gdk_pixbuf::Pixbuf, Failure> {
+    let p = gdk_pixbuf::Pixbuf::from_file(file)?.add_alpha(false, 0, 0, 0)?;
+    let (w, h, stride) = (p.width() as usize, p.height() as usize, p.rowstride() as usize);
+    let bytes = p.read_pixel_bytes();
+    let solid = |x: usize, y: usize| bytes[y * stride + x * 4 + 3] > 8;
+    let rows: Vec<usize> = (0..h).filter(|&y| (0..w).any(|x| solid(x, y))).collect();
+    let cols: Vec<usize> = (0..w).filter(|&x| (0..h).any(|y| solid(x, y))).collect();
+    let (Some(&x), Some(&y)) = (cols.first(), rows.first()) else { return Ok(p) };
+    let (w, h) = (cols[cols.len() - 1] - x + 1, rows[rows.len() - 1] - y + 1);
+    let scale = (138.0 / w as f64).min(198.0 / h as f64).min(1.0);
+    let to = |n: usize| ((n as f64 * scale) as i32).max(1);
+    let cut = p.new_subpixbuf(x as i32, y as i32, w as i32, h as i32);
+    Ok(cut.scale_simple(to(w), to(h), gdk_pixbuf::InterpType::Hyper).unwrap_or(cut))
+}
+
 /// One bud, the case, or a headphone: number, ten dots, name.
 struct Cell {
     root: gtk::Box,
+    key: &'static str,
+    image: gtk::Picture,
+    frame: gtk::ScrolledWindow,
+    shown: RefCell<Option<PathBuf>>,
     number: gtk::Label,
     percent: gtk::Label,
     dots: [gtk::Label; 2],
@@ -76,29 +168,25 @@ struct Cell {
 }
 
 impl Cell {
-    fn new(parent: &gtk::Box, key: &str, name: &str) -> Cell {
+    fn new(parent: &gtk::Box, key: &'static str, name: &str) -> Cell {
         let root = column("bud");
         root.set_hexpand(true);
-        let picture = config_dir().join(format!("{key}.png"));
-        if picture.exists() {
-            let p = gtk::Picture::for_filename(picture);
-            p.add_css_class("bud-img");
-            p.set_size_request(46, 66);
-            p.set_halign(Align::Center);
-            // the window takes its natural size, so without this a big image would set it
-            p.set_can_shrink(true);
-            let clamp = gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::External)
-                .vscrollbar_policy(gtk::PolicyType::External)
-                .max_content_height(66)
-                .max_content_width(46)
-                .min_content_height(66)
-                .min_content_width(46)
-                .halign(Align::Center)
-                .child(&p)
-                .build();
-            root.append(&clamp);
-        }
+        let image = gtk::Picture::new();
+        image.add_css_class("bud-img");
+        image.set_size_request(46, 66);
+        // the window takes its natural size, so without this a big image would set it
+        let frame = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::External)
+            .max_content_height(66)
+            .max_content_width(46)
+            .min_content_height(66)
+            .min_content_width(46)
+            .halign(Align::Center)
+            .child(&image)
+            .visible(false)
+            .build();
+        root.append(&frame);
         let figure = row("figure", 0);
         figure.set_vexpand(true); // with the same below, centres a card without a picture
         figure.set_valign(Align::End);
@@ -125,7 +213,16 @@ impl Cell {
         root.append(&foot);
         root.append(&place);
         parent.append(&root);
-        Cell { root, number, percent, dots, charging, place }
+        Cell { root, key, image, frame, shown: RefCell::default(), number, percent, dots, charging, place }
+    }
+
+    fn set_picture(&self, set: &str) {
+        let file = picture(self.key, set);
+        if *self.shown.borrow() != file {
+            self.image.set_filename(file.as_ref());
+            self.frame.set_visible(file.is_some());
+            self.shown.replace(file);
+        }
     }
 
     fn set(&self, level: Option<Level>, place: Option<Place>) {
@@ -170,6 +267,9 @@ fn command(msg: &str) {
 struct SettingsPage {
     root: gtk::Box,
     icons: Vec<(Icon, gtk::Button)>,
+    photo: gtk::Image,
+    pictures: gtk::Box,
+    get: gtk::Button,
     number: gtk::Switch,
     toast: gtk::Switch,
     warn: gtk::Switch,
@@ -186,19 +286,15 @@ impl SettingsPage {
         section("BAR ICON");
         let grid = row("icons", 4);
         grid.set_homogeneous(true);
-        let photo = config_dir().join("right.png");
+        let photo = gtk::Image::builder().pixel_size(22).build();
         let icons = Icon::ALL
             .into_iter()
-            .filter(|i| *i != Icon::Photo || photo.exists())
             .map(|i| {
                 let child: gtk::Widget = match i {
                     Icon::None => label("none", "none").upcast(),
+                    Icon::Photo => photo.clone().upcast(),
                     _ => {
-                        let file = match i {
-                            Icon::Photo => photo.clone(),
-                            _ => format!("{}/icons/{}.svg", data_dir(), i.name()).into(),
-                        };
-                        let image = gtk::Image::from_file(file);
+                        let image = gtk::Image::from_file(format!("{}/icons/{}.svg", data_dir(), i.name()));
                         image.set_pixel_size(22);
                         image.upcast()
                     }
@@ -232,14 +328,37 @@ impl SettingsPage {
         let number = switch("Battery number in the bar", "number", |s| s.number);
         let toast = switch("Open this card on connect", "toast", |s| s.toast);
         let warn = switch("Warn at 20% battery", "warn", |s| s.warn);
-        SettingsPage { root, icons, number, toast, warn }
+
+        let pictures = column("pictures");
+        let line = row("option", 8);
+        let text = gtk::Label::builder().label("Pictures of your device").xalign(0.0).hexpand(true).build();
+        let get = gtk::Button::builder().css_classes(["lvl"]).label("GET").valign(Align::Center).build();
+        get.set_cursor_from_name(Some("pointer"));
+        line.append(&text);
+        line.append(&get);
+        pictures.append(&line);
+        let note = label("note", "Nothing's images, from the ear (web) project");
+        note.set_xalign(0.0);
+        pictures.append(&note);
+        root.append(&pictures);
+        SettingsPage { root, icons, photo, pictures, get, number, toast, warn }
     }
 
     fn refresh(&self) {
         let s = Settings::read();
         for (icon, button) in &self.icons {
             set_class(button, "on", *icon == s.icon);
+            if *icon == Icon::Photo {
+                let file = bar_photo();
+                button.set_visible(file.is_some());
+                self.photo.set_from_file(file);
+            }
         }
+        let set = State::read().pictures;
+        let done = !set.is_empty() && pictures_dir(&set).exists();
+        self.pictures.set_visible(!set.is_empty());
+        self.get.set_label(if done { "DONE" } else { "GET" });
+        self.get.set_sensitive(!done);
         self.number.set_active(s.number);
         self.number.set_sensitive(s.icon != Icon::None); // the number is all there is then
         self.toast.set_active(s.toast);
@@ -401,6 +520,27 @@ impl Popup {
             });
         }
         let weak = Rc::downgrade(&p);
+        p.settings.get.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            b.set_label("LOADING");
+            let weak = weak.clone();
+            glib::spawn_future_local(async move {
+                let set = State::read().pictures;
+                let result = gio::spawn_blocking(move || download(&set)).await;
+                let Some(p) = weak.upgrade() else { return };
+                p.settings.refresh();
+                p.update();
+                match result {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => {
+                        eprintln!("earbar: pictures: {e}");
+                        p.settings.get.set_label("RETRY");
+                    }
+                    Err(_) => p.settings.get.set_label("RETRY"),
+                }
+            });
+        });
+        let weak = Rc::downgrade(&p);
         monitor.connect_changed(move |_, _, _, _| {
             if let Some(p) = weak.upgrade() {
                 p.update();
@@ -516,6 +656,9 @@ impl Popup {
             return self.hide();
         }
         self.title.set_label(&s.name.to_uppercase());
+        self.title.set_tooltip_text(Some(&s.name));
+        // a long name needs the room; the spinner still tells the two apart
+        self.status.set_visible(s.name.chars().count() <= 18);
         self.status.set_label(if s.linking { "CONNECTING" } else { "CONNECTED" });
         self.spinner.set_visible(s.linking);
         self.spinner.set_spinning(s.linking);
@@ -535,6 +678,10 @@ impl Popup {
         self.right.root.set_visible(!one);
         self.case.root.set_visible(!one && s.case.is_some()); // some buds rarely report it
         self.single.root.set_visible(one);
+
+        for cell in [&self.left, &self.right, &self.case, &self.single] {
+            cell.set_picture(&s.pictures);
+        }
 
         let cancelling = s.noise.is_some_and(Noise::cancels);
         let strengths = s.modes.iter().filter(|m| m.cancels()).count();

@@ -49,12 +49,16 @@ If the bar isn't at the top, add `--anchor left`, `right` or `bottom` to both `e
 
 CSS classes: `on`, `low` (20%), `critical` (10%), `charging`, `anc`, `transparency`, `no-number` and `icon-` plus the icon name. The current mode is available to `format` as `{alt}`.
 
-To show pictures of your buds, put `left.png`, `right.png`, `case.png` or `single.png` (headphones) in `~/.config/earbar/`.
+## Pictures
 
-With a `right.png`, "photo" is also offered as a bar icon. It needs one more rule, as Waybar can't look the file up itself:
+earbar comes without pictures of the devices. "Get" in the settings downloads those of your model and colour from the [ear (web)](https://github.com/radiance-project/ear-web) repository to `~/.local/share/earbar/`; nothing is downloaded until you press it. They are Nothing's images, not ours and not covered by our license. Delete that folder to remove them.
+
+Your own `left.png`, `right.png`, `case.png` or `single.png` (headphones) in `~/.config/earbar/` are used instead where they exist.
+
+After a download, "photo" is also offered as a bar icon. It needs one more rule, as Waybar can't look the file up itself:
 
 ```css
-#custom-earbuds.icon-photo { background-image: url("../earbar/right.png"); }
+#custom-earbuds.icon-photo { background-image: url("../earbar/photo.png"); }
 ```
 
 ## Settings
@@ -92,7 +96,7 @@ This project was written largely by an AI assistant (Claude), directed and tried
 
 This is an unofficial, non-commercial hobby project. It is not affiliated with, authorised, sponsored or endorsed by Nothing Technology Limited or any of its affiliates.
 
-"Nothing", "CMF", "Ear", the product names, logos, designs and all other trademarks and intellectual property of Nothing belong to Nothing Technology Limited or their respective owners. They are mentioned here only to say which devices this software works with. This repository contains no Nothing software, firmware or product images.
+"Nothing", "CMF", "Ear", the product names, logos, designs and all other trademarks and intellectual property of Nothing belong to Nothing Technology Limited or their respective owners. They are mentioned here only to say which devices this software works with. This repository contains no Nothing software, firmware or product images. The optional picture download fetches product images from a third party, and only when you ask for it.
 
 The software talks to your own device over Bluetooth. Use it at your own risk: it comes with no warranty, and the authors are not liable for any damage, as set out in sections 15 and 16 of the license.
 

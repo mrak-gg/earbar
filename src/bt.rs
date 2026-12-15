@@ -10,7 +10,9 @@ const L2CAP: i32 = 0;
 const RFCOMM: i32 = 3;
 
 /// Nothing's protocol service, aeac4a03-dff5-498f-843a-34487cf133eb.
-const SERVICE: [u8; 16] = 0xaeac4a03_dff5_498f_843a_34487cf133eb_u128.to_be_bytes();
+const SERVICE: u128 = 0xaeac4a03_dff5_498f_843a_34487cf133eb;
+/// Google Fast Pair's message stream, which names the model and colour.
+const FAST_PAIR: u128 = 0xdf21fe2c_2515_4fdb_8886_f12c4d67927c;
 pub const SERVICE_UUID: &str = "aeac4a03-dff5-498f-843a-34487cf133eb";
 
 #[repr(C)]
@@ -58,8 +60,8 @@ fn connect<A>(kind: i32, proto: i32, addr: &A, timeout: Duration) -> io::Result<
     if r < 0 { Err(io::Error::last_os_error()) } else { Ok(s) }
 }
 
-/// Ask the buds over SDP which RFCOMM channel the service is on.
-fn find_channel(mac: &str) -> io::Result<Option<u8>> {
+/// Ask the buds over SDP which RFCOMM channel a service is on.
+fn find_channel(mac: &str, service: u128) -> io::Result<Option<u8>> {
     let addr = AddrL2 {
         family: libc::AF_BLUETOOTH as u16,
         psm: 1u16.to_le(),
@@ -69,7 +71,7 @@ fn find_channel(mac: &str) -> io::Result<Option<u8>> {
     };
     let mut s = connect(libc::SOCK_SEQPACKET, L2CAP, &addr, Duration::from_secs(4))?;
     let mut params = vec![0x35, 0x11, 0x1c];
-    params.extend(SERVICE);
+    params.extend(service.to_be_bytes());
     params.extend([0xff, 0xff, 0x35, 0x05, 0x0a, 0, 0, 0xff, 0xff, 0]);
     let mut req = vec![6, 0, 1, 0, params.len() as u8];
     req.extend(params);
@@ -86,7 +88,39 @@ fn channel_in(reply: &[u8]) -> Option<u8> {
 
 /// Open the protocol channel. Reads time out after `idle`.
 pub fn open(mac: &str, idle: Duration) -> io::Result<File> {
-    let channel = find_channel(mac).ok().flatten().unwrap_or(15); // where Ear (2) has it
+    let channel = find_channel(mac, SERVICE).ok().flatten().unwrap_or(15); // where Ear (2) has it
+    open_channel(mac, channel, idle)
+}
+
+/// The Fast Pair model id, which the buds send as soon as the stream is open.
+pub fn fast_pair_id(mac: &str) -> Option<u32> {
+    let channel = find_channel(mac, FAST_PAIR).ok()??;
+    let mut s = open_channel(mac, channel, Duration::from_secs(5)).ok()?;
+    let mut buf = Vec::new();
+    let mut chunk = [0; 256];
+    while buf.len() < 4096 {
+        let n = s.read(&mut chunk).ok().filter(|n| *n > 0)?;
+        buf.extend(&chunk[..n]);
+        if let Some(id) = model_id_in(&buf) {
+            return Some(id);
+        }
+    }
+    None
+}
+
+/// Messages are `group, code, length u16 (big-endian), data`. Group 3 code 1 is the model id.
+fn model_id_in(mut msgs: &[u8]) -> Option<u32> {
+    while let [group, code, hi, lo, rest @ ..] = msgs {
+        let (data, next) = rest.split_at_checked(u16::from_be_bytes([*hi, *lo]) as usize)?;
+        if let (3, 1, [a, b, c]) = (group, code, data) {
+            return Some(u32::from_be_bytes([0, *a, *b, *c]));
+        }
+        msgs = next;
+    }
+    None
+}
+
+fn open_channel(mac: &str, channel: u8, idle: Duration) -> io::Result<File> {
     let addr = AddrRc { family: libc::AF_BLUETOOTH as u16, addr: address(mac)?, channel };
     let s = connect(libc::SOCK_STREAM, RFCOMM, &addr, Duration::from_secs(6))?;
     set_timeout(&s, libc::SO_RCVTIMEO, idle)?;
@@ -109,6 +143,15 @@ mod tests {
         assert!(address("nope").is_err());
         assert_eq!(size_of::<AddrRc>(), 10);
         assert_eq!(size_of::<AddrL2>(), 14);
+    }
+
+    #[test]
+    fn model_id_is_found_among_other_messages() {
+        let stream = [3, 2, 0, 1, 9, 3, 1, 0, 3, 0xDE, 0xE8, 0xC0, 3, 3, 0, 0];
+        assert_eq!(model_id_in(&stream), Some(0xDEE8C0));
+        assert_eq!(crate::models::picture_set(0xDEE8C0), Some("b155_black"));
+        assert_eq!(model_id_in(&stream[..10]), None);
+        assert_eq!(model_id_in(&[3, 1, 0xFF, 0xFF, 1]), None);
     }
 
     #[test]
