@@ -24,4 +24,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packaging/*.pkg.tar.zst --repo "$GITHUB_REPOSITORY" --title "earbar $GITHUB_REF_NAME" --notes "Install with \`sudo pacman -U\` and the link to the package below. Setup is in the README."
+        run: gh release create "$GITHUB_REF_NAME" packaging/*.pkg.tar.zst --repo "$GITHUB_REPOSITORY" --title "earbar $GITHUB_REF_NAME" --notes "Download the package below and install it with \`sudo pacman -U\`. Setup is in the README."
