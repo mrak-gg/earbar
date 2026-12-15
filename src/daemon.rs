@@ -382,7 +382,7 @@ impl Daemon {
 
     /// Handle frames until the link drops.
     fn listen(self: &Arc<Self>, session: u64, mut sock: &File, toast: &mut Option<String>) {
-        for cmd in [proto::GET_BATTERY, proto::GET_NOISE, proto::GET_FIRMWARE] {
+        for cmd in [proto::GET_BATTERY, proto::GET_NOISE, proto::GET_STATUS, proto::GET_FIRMWARE] {
             self.send(cmd, &[]);
         }
         let mut buf = Vec::new();
@@ -446,7 +446,11 @@ impl Daemon {
     fn command(self: &Arc<Self>, msg: &str) -> Result<(), &'static str> {
         match msg.split_whitespace().collect::<Vec<_>>()[..] {
             ["anc", mode] => self.set_noise(mode),
-            ["refresh"] if self.send(proto::GET_BATTERY, &[]) && self.send(proto::GET_NOISE, &[]) => Ok(()),
+            ["refresh"]
+                if [proto::GET_BATTERY, proto::GET_NOISE, proto::GET_STATUS].iter().all(|c| self.send(*c, &[])) =>
+            {
+                Ok(())
+            }
             ["refresh"] => Err("not connected"),
             ["set", key, value] => {
                 let new = Settings::read().with(key, value).ok_or("no such setting")?;
@@ -568,7 +572,7 @@ fn apply(s: &mut State, cmd: u16, payload: &[u8], keep_case: bool) {
             s.firmware = String::from_utf8_lossy(payload).trim_matches(['\0', ' ']).into();
         }
         // ear (web) ignores this one. Seen on Ear (2): 0x04 = in an ear, 0x03 = in the case.
-        proto::PUSH_STATUS => {
+        proto::GET_STATUS | proto::PUSH_STATUS => {
             for (id, v) in proto::pairs(payload) {
                 let place = match v {
                     v if v & 0x04 != 0 => Place::Ear,
@@ -679,6 +683,8 @@ mod tests {
         let mut s = State::default();
         apply(&mut s, proto::PUSH_STATUS, &[3, 2, 4, 3, 1, 4, 1], false);
         assert_eq!((s.left_place, s.right_place), (Some(Place::Ear), Some(Place::Case)));
+        apply(&mut s, proto::GET_STATUS, &[2, 2, 1, 3, 0x80], false); // the answer looks the same
+        assert_eq!((s.left_place, s.right_place), (Some(Place::Case), Some(Place::Out)));
     }
 
     #[test]

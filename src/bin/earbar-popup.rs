@@ -273,6 +273,7 @@ struct SettingsPage {
     number: gtk::Switch,
     toast: gtk::Switch,
     warn: gtk::Switch,
+    case_middle: gtk::Switch,
 }
 
 impl SettingsPage {
@@ -328,6 +329,7 @@ impl SettingsPage {
         let number = switch("Battery number in the bar", "number", |s| s.number);
         let toast = switch("Open this card on connect", "toast", |s| s.toast);
         let warn = switch("Warn at 20% battery", "warn", |s| s.warn);
+        let case_middle = switch("Case between the buds", "case_middle", |s| s.case_middle);
 
         let pictures = column("pictures");
         let line = row("option", 8);
@@ -341,7 +343,7 @@ impl SettingsPage {
         note.set_xalign(0.0);
         pictures.append(&note);
         root.append(&pictures);
-        SettingsPage { root, icons, photo, pictures, get, number, toast, warn }
+        SettingsPage { root, icons, photo, pictures, get, number, toast, warn, case_middle }
     }
 
     fn refresh(&self) {
@@ -363,6 +365,7 @@ impl SettingsPage {
         self.number.set_sensitive(s.icon != Icon::None); // the number is all there is then
         self.toast.set_active(s.toast);
         self.warn.set_active(s.warn);
+        self.case_middle.set_active(s.case_middle);
     }
 }
 
@@ -377,6 +380,7 @@ struct Popup {
     title: gtk::Label,
     status: gtk::Label,
     spinner: gtk::Spinner,
+    buds: gtk::Box,
     left: Cell,
     right: Cell,
     case: Cell,
@@ -498,7 +502,7 @@ impl Popup {
             .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
             .expect("inotify");
         let p = Rc::new(Popup {
-            window, revealer, panel, main, settings, cog, corners, title, status, spinner, left, right, case, single, noise, modes,
+            window, revealer, panel, main, settings, cog, corners, title, status, spinner, buds, left, right, case, single, noise, modes,
             strength_row, strengths, firmware,
             timer: RefCell::default(),
             _monitor: monitor.clone(),
@@ -678,6 +682,8 @@ impl Popup {
         self.right.root.set_visible(!one);
         self.case.root.set_visible(!one && s.case.is_some()); // some buds rarely report it
         self.single.root.set_visible(one);
+        let before_case = if Settings::read().case_middle { &self.left } else { &self.right };
+        self.buds.reorder_child_after(&self.case.root, Some(&before_case.root));
 
         for cell in [&self.left, &self.right, &self.case, &self.single] {
             cell.set_picture(&s.pictures);

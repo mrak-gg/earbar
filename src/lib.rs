@@ -129,11 +129,13 @@ pub struct Settings {
     pub toast: bool,
     /// Notify when the battery gets low.
     pub warn: bool,
+    /// Order in the popup: left, case, right instead of left, right, case.
+    pub case_middle: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { icon: Icon::default(), number: true, toast: true, warn: false }
+        Settings { icon: Icon::default(), number: true, toast: true, warn: false, case_middle: false }
     }
 }
 

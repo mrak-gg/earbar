@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const GET_BATTERY: u16 = 0xC007;
+pub const GET_STATUS: u16 = 0xC00A;
 pub const GET_NOISE: u16 = 0xC01E;
 pub const GET_FIRMWARE: u16 = 0xC042;
 pub const SET_NOISE: u16 = 0xF00F;

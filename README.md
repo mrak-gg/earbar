@@ -67,7 +67,7 @@ After a download, "photo" is also offered as a bar icon. It needs one more rule,
 
 ## Settings
 
-The cog in the card's corner: bar icon (earbuds, headphones, stem, photo, dot, none), battery number in the bar, opening the card on connect, and a notification at 20% battery. They are kept in `~/.config/earbar/settings.json`. The stem and dot icons turn red while noise cancelling is on.
+The cog in the card's corner: bar icon (earbuds, headphones, stem, photo, dot, none), battery number in the bar, opening the card on connect, a notification at 20% battery, and whether the case is shown last or between the buds. They are kept in `~/.config/earbar/settings.json`. The stem and dot icons turn red while noise cancelling is on.
 
 Run `earbar` for the other commands.
 
