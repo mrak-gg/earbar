@@ -1,0 +1,101 @@
+.earbar, .earbar * {
+  font-family: "JetBrainsMono Nerd Font Propo", "Symbols Nerd Font", monospace;
+  font-size: 12px;
+  color: #bdbdbd;
+  min-height: 0;
+  min-width: 0;
+}
+window.earbar { background: none; box-shadow: none; }
+.earbar button {
+  background: none; border: none; box-shadow: none; outline: none; text-shadow: none;
+  padding: 0; margin: 0; font-weight: normal;
+}
+.earbar button:focus-visible { outline: 1px solid #bdbdbd; }
+
+.panel {
+  background-color: #000000;
+  border: 1px solid #161616;
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 290px;
+}
+.top .panel, .bottom .panel { margin: 6px; }
+.left .panel { border-left: none; border-radius: 0 14px 14px 0; }
+.right .panel { border-right: none; border-radius: 14px 0 0 14px; }
+
+/* concave corners joining the panel to a vertical bar */
+.fillet { min-width: 14px; min-height: 14px; }
+.left .fillet.upper { background-image: radial-gradient(circle 20px at 100% 0%, transparent 13px, #161616 13px, #161616 14px, #000000 14px); }
+.left .fillet.lower { background-image: radial-gradient(circle 20px at 100% 100%, transparent 13px, #161616 13px, #161616 14px, #000000 14px); }
+.right .fillet.upper { background-image: radial-gradient(circle 20px at 0% 0%, transparent 13px, #161616 13px, #161616 14px, #000000 14px); }
+.right .fillet.lower { background-image: radial-gradient(circle 20px at 0% 100%, transparent 13px, #161616 13px, #161616 14px, #000000 14px); }
+
+.head { margin-bottom: 12px; }
+.title { color: #d71921; font-size: 11px; letter-spacing: 3px; }
+.status { color: #6a6a6a; font-size: 9px; letter-spacing: 2px; }
+.earbar .icon-btn { border-radius: 6px; padding: 2px 6px; }
+.earbar .icon-btn label { font-size: 14px; color: #6a6a6a; }
+.earbar .icon-btn:hover label { color: #e8e8e8; }
+.section { color: #6a6a6a; font-size: 10px; letter-spacing: 3px; margin: 12px 2px 6px 2px; }
+
+.bud {
+  padding: 12px 4px 10px 4px;
+  border-radius: 12px;
+  background-color: #0d0d0d;
+  border: 1px solid #1c1c1c;
+  transition: background-color 220ms ease-out, border-color 220ms ease-out;
+}
+.bud-num { font-family: "Doto Round", "JetBrainsMono Nerd Font Propo", monospace; font-weight: 900; font-size: 30px; color: #e8e8e8; }
+.bud-pct { font-family: "Doto Round", "JetBrainsMono Nerd Font Propo", monospace; font-weight: 900; font-size: 11px; color: #6a6a6a; margin: 5px 0 0 1px; }
+.bud-dots { margin: 4px 0 7px 0; }
+.dot-on, .dot-off { font-size: 5px; letter-spacing: 2px; }
+.dot-on { color: #e8e8e8; }
+.dot-off { color: #262626; }
+.bud-name { font-size: 9px; letter-spacing: 2px; color: #6a6a6a; }
+.bud-chg { font-size: 6px; color: #d71921; }
+.bud-where { font-size: 9px; color: #6a6a6a; margin-top: 3px; }
+.bud-img { margin: 0; transition: opacity 260ms ease-out; }
+.bud.charging { border-color: #3a1214; }
+.bud.charging .dot-on { color: #d71921; }
+.bud.low .bud-num, .bud.low .dot-on { color: #d8a657; }
+.bud.critical .bud-num, .bud.critical .dot-on { color: #d71921; }
+/* not reporting right now: last known level, greyed */
+.bud.stale { background-color: #000000; }
+.bud.stale .bud-num { color: #3a3a3a; }
+.bud.stale .bud-pct { color: #2a2a2a; }
+.bud.stale .dot-on { color: #3a3a3a; }
+.bud.stale .dot-off { color: #1a1a1a; }
+.bud.gone { background-color: #000000; border-style: dashed; }
+.bud.gone .bud-num { color: #262626; }
+.bud.stale .bud-img, .bud.gone .bud-img { opacity: 0.28; }
+
+.earbar .segb {
+  padding: 9px 4px 7px 4px; border-radius: 8px;
+  background-color: #0d0d0d; border: 1px solid #1c1c1c;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.segb label { font-size: 11px; color: #6a6a6a; }
+.segb .seg-ico { font-size: 16px; color: #3d3d3d; }
+.segb:hover label, .segb.on label { color: #e8e8e8; }
+.earbar .segb.on { border-color: #4a4a4a; background-color: #161616; }
+.segb.on .seg-ico { color: #d71921; }
+.levels { margin-top: 6px; }
+.earbar .lvl { padding: 5px 2px; border-radius: 7px; border: 1px solid #1c1c1c; }
+.lvl label { font-size: 9px; color: #6a6a6a; }
+.lvl:hover label, .lvl.on label { color: #e8e8e8; }
+.earbar .lvl.on { border-color: #4a4a4a; }
+.panel > .foot { margin-top: 8px; }
+.fw { color: #4a4a4a; font-size: 9px; padding-left: 4px; }
+.earbar .icon-btn.on label { color: #d71921; }
+
+.settings .section:first-child { margin-top: 0; }
+.icons .lvl { padding: 8px 2px; }
+.option { padding: 8px 2px; }
+.earbar switch {
+  border-radius: 10px; border: 1px solid #1c1c1c; background: #0d0d0d; padding: 2px; min-width: 34px;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out;
+}
+.earbar switch > slider { min-width: 14px; min-height: 14px; border-radius: 7px; background: #4a4a4a; box-shadow: none; border: none; margin: 0; }
+.earbar switch > image { color: transparent; -gtk-icon-size: 1px; }
+.earbar switch:checked { border-color: #4a4a4a; background: #161616; }
+.earbar switch:checked > slider { background: #e8e8e8; }

@@ -1,0 +1,8 @@
+/* The icon chosen in the popup's settings. Import this from Waybar's style.css, and give the
+   module background-size, background-position and padding there to place it. */
+.icon-earbuds { background-image: url("icons/earbuds.svg"); }
+.icon-headphones { background-image: url("icons/headphones.svg"); }
+.icon-stem { background-image: url("icons/stem.svg"); }
+.icon-stem.anc { background-image: url("icons/stem-anc.svg"); }
+.icon-dot { background-image: url("icons/dot.svg"); }
+.icon-dot.anc { background-image: url("icons/dot-anc.svg"); }

@@ -1,0 +1,32 @@
+# Builds the checkout around it. Kept out of the top directory, where makepkg -c would delete src/
+pkgname=earbar
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Battery and noise control for Nothing and CMF earbuds in Waybar'
+arch=('x86_64' 'aarch64')
+license=('AGPL-3.0-only')
+depends=('bluez' 'gcc-libs' 'glib2' 'glibc' 'gtk4' 'gtk4-layer-shell')
+makedepends=('cargo')
+optdepends=('waybar: the bar module'
+            'ttf-jetbrains-mono-nerd: icons and the intended look')
+options=('!debug')
+
+build() {
+  cd "$startdir/.."
+  export EARBAR_DATA=/usr/share/earbar
+  cargo build --release --locked --target-dir "$srcdir/target"
+}
+
+check() {
+  cd "$startdir/.."
+  export EARBAR_DATA=/usr/share/earbar
+  cargo test --release --locked --target-dir "$srcdir/target"
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir"/target/release/earbar{,-popup}
+  install -Dm644 -t "$pkgdir/usr/share/earbar" data/waybar.css
+  install -Dm644 -t "$pkgdir/usr/share/earbar/icons" data/icons/*.svg
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
