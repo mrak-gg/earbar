@@ -2,6 +2,8 @@
 
 Battery and noise control for Nothing and CMF earbuds and headphones in [Waybar](https://github.com/Alexays/Waybar), with a small popup card.
 
+<img src="docs/demo.gif" width="340" alt="The popup card: levels for both buds and the case, switching noise control modes, then the settings page with the bar icon choices">
+
 - Level of the emptier bud in the bar, hidden while nothing is connected
 - Popup with left, right and case levels, in-ear state and noise control
 - Changes show up at once: the buds push them, and connecting is picked up over D-Bus
