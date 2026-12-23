@@ -128,9 +128,10 @@ pub fn print_line(line: &str) {
 fn is_ours(p: &Props) -> bool {
     let text = |k: &str| p.get(k).and_then(|v| v.get::<String>()).unwrap_or_default();
     let uuids = p.get("UUIDs").and_then(|v| v.get::<Vec<String>>()).unwrap_or_default();
-    uuids.iter().any(|u| u.eq_ignore_ascii_case(bt::SERVICE_UUID))
-        || text("Modalias").contains(NOTHING_VENDOR)
-        || ["Ear (", "Nothing ", "CMF "].iter().any(|n| text("Name").starts_with(n))
+    let nothing = text("Modalias").contains(NOTHING_VENDOR)
+        || ["Ear (", "Nothing ", "CMF "].iter().any(|n| text("Name").starts_with(n));
+    // Nothing makes phones and watches too
+    uuids.iter().any(|u| u.eq_ignore_ascii_case(bt::SERVICE_UUID)) || (nothing && text("Icon").starts_with("audio-"))
 }
 
 impl Daemon {
@@ -330,7 +331,7 @@ impl Daemon {
             }
             // a link that held was fine: only count ones that drop right away
             fails = if up.elapsed() > Duration::from_secs(30) { 0 } else { fails + 1 };
-            self.update(session, |s| (s.proto, s.linking) = (false, true));
+            self.update(session, link_lost);
             thread::sleep(Duration::from_secs(3));
         }
         // no vendor channel: BlueZ's single figure it is
@@ -343,7 +344,17 @@ impl Daemon {
     fn fast_pair(&self, session: u64, mac: &str) {
         for _ in 0..5 {
             match bt::open_fast_pair(mac, BATTERY_POLL) {
-                Ok(Some(sock)) => self.listen_fast_pair(session, &sock),
+                Ok(Some(sock)) => {
+                    self.listen_fast_pair(session, &sock);
+                    // nobody reports the case now, so its level is only the last known one
+                    let mut i = self.lock();
+                    if i.session != session {
+                        return;
+                    }
+                    i.case_by_fast_pair = false;
+                    drop(i);
+                    self.update(session, |s| s.case = s.case.map(Level::stale));
+                }
                 Ok(None) => return,
                 Err(_) => {}
             }
@@ -368,7 +379,11 @@ impl Daemon {
                 if let bt::FastPair::Case(v) = msg
                     && v & 0x7F <= 100
                 {
-                    self.lock().case_by_fast_pair = true;
+                    let mut i = self.lock();
+                    if i.session != session {
+                        return;
+                    }
+                    i.case_by_fast_pair = true;
                 }
                 self.update(session, |s| apply_fast_pair(s, msg));
             }
@@ -513,6 +528,14 @@ fn notify(name: &str, level: u8) {
     }
 }
 
+/// The buds' own channel dropped: its levels are old now, and must not outrank BlueZ's figure.
+fn link_lost(s: &mut State) {
+    (s.proto, s.linking, s.charging) = (false, true, false);
+    for l in [&mut s.left, &mut s.right, &mut s.single] {
+        *l = l.map(Level::stale);
+    }
+}
+
 fn set_noise(s: &mut State, mode: Noise) {
     s.noise = Some(mode);
     if mode.cancels() {
@@ -528,7 +551,7 @@ fn apply_fast_pair(s: &mut State, msg: bt::FastPair) {
             s.case = if level <= 100 {
                 Some(Level { level, charging: v & 0x80 != 0, fresh: true })
             } else {
-                s.case.map(|l| Level { charging: false, fresh: false, ..l })
+                s.case.map(Level::stale)
             };
         }
     }
@@ -559,7 +582,7 @@ fn apply(s: &mut State, cmd: u16, payload: &[u8], keep_case: bool) {
                 } else if !(slot == 2 && (keep_case || cmd == proto::PUSH_BATTERY)) {
                     // not reporting now: keep the last level as stale. Pushes don't always
                     // include the case, so those say nothing about it.
-                    *old = old.map(|l| Level { charging: false, fresh: false, ..l });
+                    *old = old.map(Level::stale);
                 }
             }
         }
@@ -622,6 +645,36 @@ mod tests {
     use super::*;
 
     const L: fn(u8, bool) -> Option<Level> = |level, fresh| Some(Level { level, charging: false, fresh });
+
+    #[test]
+    fn only_audio_devices_are_ours() {
+        let is = |name: &str, icon: &str, uuids: &[&str]| {
+            is_ours(&Props::from([
+                ("Name".into(), name.to_variant()),
+                ("Icon".into(), icon.to_variant()),
+                ("Modalias".into(), "bluetooth:v02B0p0000d001F".to_variant()),
+                ("UUIDs".into(), uuids.to_variant()),
+            ]))
+        };
+        assert!(is("Ear (2)", "audio-headset", &[]));
+        assert!(is("renamed", "", &[bt::SERVICE_UUID]));
+        assert!(!is("Nothing Phone (2)", "phone", &[]));
+        assert!(!is("CMF Watch Pro", "", &[]));
+    }
+
+    #[test]
+    fn bluez_takes_over_when_the_link_is_lost() {
+        let mut s = State { proto: true, ..Default::default() };
+        apply(&mut s, proto::GET_BATTERY, &[2, 2, 0x80 | 80, 3, 0x80 | 85], false);
+        s.summarise();
+        assert_eq!((s.level, s.charging), (Some(80), true));
+        link_lost(&mut s);
+        s.summarise();
+        assert_eq!((s.level, s.charging), (Some(80), false));
+        s.level = Some(40); // BlueZ's Percentage
+        s.summarise();
+        assert_eq!(s.level, Some(40));
+    }
 
     #[test]
     fn battery_updates_keep_what_is_missing_as_stale() {

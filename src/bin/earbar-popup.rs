@@ -92,7 +92,7 @@ fn picture(key: &str, set: &str) -> Option<PathBuf> {
 
 /// The picture behind the bar's photo icon. Waybar's CSS names the file, so it has a fixed place.
 fn bar_photo() -> Option<PathBuf> {
-    ["photo.png", "right.png"].map(|f| config_dir().join(f)).into_iter().find(|p| p.exists())
+    Some(config_dir().join("photo.png")).filter(|p| p.exists())
 }
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -133,7 +133,9 @@ fn fetch(set: &str, dir: &Path, part: &Path) -> Result<(), Failure> {
     }
     std::fs::rename(part, dir)?;
     std::fs::create_dir_all(config_dir())?;
-    std::fs::copy(last, config_dir().join("photo.png"))?;
+    if bar_photo().is_none() {
+        std::fs::copy(last, config_dir().join("photo.png"))?; // never over the user's own
+    }
     Ok(())
 }
 
@@ -252,7 +254,7 @@ impl Cell {
 fn noise_button(parent: &gtk::Box, class: &str, mode: &'static str, child: &impl IsA<gtk::Widget>) -> gtk::Button {
     let b = gtk::Button::builder().css_classes([class]).child(child).hexpand(true).build();
     b.set_cursor_from_name(Some("pointer"));
-    b.connect_clicked(move |_| command(&format!("anc {mode}")));
+    b.connect_clicked(move |_| command_in_background(format!("anc {mode}")));
     parent.append(&b);
     b
 }
@@ -261,6 +263,11 @@ fn command(msg: &str) {
     if let Err(e) = ctl(msg) {
         eprintln!("earbar: {e}");
     }
+}
+
+/// For commands that wait on the buds, which would freeze the card.
+fn command_in_background(msg: String) {
+    gio::spawn_blocking(move || command(&msg));
 }
 
 /// The page behind the cog.
@@ -419,7 +426,7 @@ impl Popup {
             .tooltip_text("Disconnect")
             .build();
         off.set_cursor_from_name(Some("pointer"));
-        off.connect_clicked(|_| command("disconnect"));
+        off.connect_clicked(|_| command_in_background("disconnect".into()));
         head.append(&title);
         head.append(&status);
         head.append(&spinner);

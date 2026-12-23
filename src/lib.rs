@@ -20,6 +20,13 @@ pub struct Level {
     pub fresh: bool,
 }
 
+impl Level {
+    /// The same level, no longer reported.
+    pub fn stale(self) -> Level {
+        Level { charging: false, fresh: false, ..self }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -80,10 +87,10 @@ impl State {
     /// Recompute the bar's figure from whatever is reporting.
     pub fn summarise(&mut self) {
         let all: Vec<Level> = [self.left, self.right, self.single].into_iter().flatten().collect();
-        let fresh = all.iter().filter(|l| l.fresh);
-        if let Some(min) = fresh.clone().map(|l| l.level).min() {
-            self.level = Some(min);
-            self.charging = fresh.clone().any(|l| l.charging);
+        // at the same level, the bud that isn't charging is the one to watch
+        if let Some(min) = all.iter().filter(|l| l.fresh).min_by_key(|l| (l.level, l.charging)) {
+            self.level = Some(min.level);
+            self.charging = min.charging;
         } else if self.level.is_none() {
             self.level = all.iter().map(|l| l.level).min();
         }
@@ -97,7 +104,7 @@ pub enum Icon {
     Earbuds,
     Headphones,
     Stem,
-    /// The user's own right.png.
+    /// photo.png in the config directory.
     Photo,
     Dot,
     None,
@@ -259,5 +266,13 @@ mod tests {
         let mut s = State { single: l(70, true), ..Default::default() };
         s.summarise();
         assert_eq!(s.level, Some(70));
+        // one bud in use, the other charging in the case
+        let charging = |level| Some(Level { level, charging: true, fresh: true });
+        let mut s = State { left: l(8, true), right: charging(60), ..Default::default() };
+        s.summarise();
+        assert_eq!((s.level, s.charging), (Some(8), false));
+        let mut s = State { left: charging(50), right: l(50, true), ..Default::default() };
+        s.summarise();
+        assert!(!s.charging);
     }
 }

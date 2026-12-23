@@ -67,7 +67,7 @@ earbar comes without pictures of the devices. "Get" in the settings downloads th
 
 Your own `left.png`, `right.png`, `case.png` or `single.png` (headphones) in `~/.config/earbar/` are used instead where they exist.
 
-After a download, "photo" is also offered as a bar icon. It needs one more rule, as Waybar can't look the file up itself:
+After a download, "photo" is also offered as a bar icon. It shows `~/.config/earbar/photo.png`, which a download only creates if it isn't there yet; delete it before "Get" to have it replaced. It needs one more rule, as Waybar can't look the file up itself:
 
 ```css
 #custom-earbuds.icon-photo { background-image: url("../earbar/photo.png"); }
