@@ -1,5 +1,5 @@
 pkgname=earbar
-pkgver=0.3.2
+pkgver=0.3.3
 pkgrel=1
 pkgdesc='Battery and noise control for Nothing and CMF earbuds in Waybar'
 arch=('x86_64' 'aarch64')
@@ -11,7 +11,7 @@ optdepends=('waybar: the bar module'
             'ttf-jetbrains-mono-nerd: icons and the intended look')
 options=('!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('3a2ec78efebad72f0997fd7aafdd01cd3dc9e6a827c21e01a0ac0494fe02914b')
+sha256sums=('8a4560b704b48ae0344d2603a8636904b107b7a9721ad585ce0136aaf45d6acf')
 
 prepare() {
   cd "$pkgname-$pkgver"

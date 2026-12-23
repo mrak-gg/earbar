@@ -16,8 +16,8 @@ Needs BlueZ, and a Wayland compositor with layer-shell for the popup (Hyprland, 
 
 On Arch (x86_64), the ready-made package:
 
-    curl -LO https://github.com/mrak-gg/earbar/releases/download/v0.3.2/earbar-0.3.2-1-x86_64.pkg.tar.zst
-    sudo pacman -U earbar-0.3.2-1-x86_64.pkg.tar.zst
+    curl -LO https://github.com/mrak-gg/earbar/releases/download/v0.3.3/earbar-0.3.3-1-x86_64.pkg.tar.zst
+    sudo pacman -U earbar-0.3.3-1-x86_64.pkg.tar.zst
 
 GitHub builds it from the source here for each [release](https://github.com/mrak-gg/earbar/releases). To build it yourself:
 

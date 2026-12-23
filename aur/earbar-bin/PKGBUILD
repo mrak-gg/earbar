@@ -1,5 +1,5 @@
 pkgname=earbar-bin
-pkgver=0.3.2
+pkgver=0.3.3
 pkgrel=1
 pkgdesc='Battery and noise control for Nothing and CMF earbuds in Waybar (prebuilt)'
 arch=('x86_64')
@@ -13,7 +13,7 @@ conflicts=('earbar')
 options=('!debug' '!strip')
 # built by GitHub Actions from the tag, see .github/workflows/release.yml
 source=("$url/releases/download/v$pkgver/earbar-$pkgver-1-x86_64.pkg.tar.zst")
-sha256sums=('44a936f52e72f1e2c0784dacfc4894d416d5ea52373797c432a979c4cdc3aae5')
+sha256sums=('9010bd6ebb22f2fc6bf440afc5b5a7a9439ecdfd43f6a7ab29aab8d33eeb2657')
 
 package() {
   cp -r usr "$pkgdir/"

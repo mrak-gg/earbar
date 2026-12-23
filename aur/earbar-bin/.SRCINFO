@@ -1,6 +1,6 @@
 pkgbase = earbar-bin
 	pkgdesc = Battery and noise control for Nothing and CMF earbuds in Waybar (prebuilt)
-	pkgver = 0.3.2
+	pkgver = 0.3.3
 	pkgrel = 1
 	url = https://github.com/mrak-gg/earbar
 	arch = x86_64
@@ -14,11 +14,11 @@ pkgbase = earbar-bin
 	depends = gtk4-layer-shell
 	optdepends = waybar: the bar module
 	optdepends = ttf-jetbrains-mono-nerd: icons and the intended look
-	provides = earbar=0.3.2
+	provides = earbar=0.3.3
 	conflicts = earbar
 	options = !debug
 	options = !strip
-	source = https://github.com/mrak-gg/earbar/releases/download/v0.3.2/earbar-0.3.2-1-x86_64.pkg.tar.zst
-	sha256sums = 44a936f52e72f1e2c0784dacfc4894d416d5ea52373797c432a979c4cdc3aae5
+	source = https://github.com/mrak-gg/earbar/releases/download/v0.3.3/earbar-0.3.3-1-x86_64.pkg.tar.zst
+	sha256sums = 9010bd6ebb22f2fc6bf440afc5b5a7a9439ecdfd43f6a7ab29aab8d33eeb2657
 
 pkgname = earbar-bin
